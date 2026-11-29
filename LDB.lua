@@ -995,6 +995,39 @@ do
             if ok and Plain(name) and type(name) == "string" and name ~= "" then names[name] = true end
         end
 
+        -- UNIT_AURA carries the new aura even when combat makes indexed and
+        -- identifier lookups unavailable. Keep that positive observation until
+        -- its expiry or the matching removal event.
+        function tracker:ObserveUpdate(update)
+            if not Plain(update) or type(update) ~= "table" then return end
+            local added = update.addedAuras
+            if Plain(added) and type(added) == "table" then
+                for _, aura in ipairs(added) do
+                    if Plain(aura) and type(aura) == "table" then
+                        local id, name = aura.spellId, aura.name
+                        if (Plain(id) and known[id]) or (Plain(name) and names[name]) then
+                            Remember(id)
+                            local expiry = aura.expirationTime
+                            self.expires = Plain(expiry) and type(expiry) == "number"
+                                and (expiry == 0 and math.huge or expiry) or math.huge
+                            local instance = aura.auraInstanceID
+                            self.instance = Plain(instance) and type(instance) == "number" and instance or nil
+                        end
+                    end
+                end
+            end
+            local removed = update.removedAuraInstanceIDs
+            if self.instance and Plain(removed) and type(removed) == "table" then
+                for _, instance in ipairs(removed) do
+                    if Plain(instance) and instance == self.instance then
+                        self.expires, self.instance = 0, nil
+                        break
+                    end
+                end
+            end
+            self.nextCheck = 0
+        end
+
         function tracker:Refresh(force)
             local now = GetTime()
             local restricted = C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() or false
@@ -1046,7 +1079,7 @@ do
             if expiry > now then
                 self.expires = expiry
             elseif complete then
-                self.expires = 0
+                self.expires, self.instance = 0, nil
             end
             self.lastChecked = now
         end
@@ -1061,7 +1094,10 @@ do
         frame:RegisterEvent("PLAYER_REGEN_ENABLED")
         frame:RegisterEvent("PLAYER_REGEN_DISABLED")
         frame:RegisterUnitEvent("UNIT_AURA", "player")
-        frame:SetScript("OnEvent", function() tracker:Refresh(true) end)
+        frame:SetScript("OnEvent", function(_, event, unit, update)
+            if event == "UNIT_AURA" and unit == "player" then tracker:ObserveUpdate(update) end
+            tracker:Refresh(true)
+        end)
         frame:SetScript("OnUpdate", function() tracker:Refresh(false) end)
         tracker.frame = frame
         tracker:Refresh(true)
