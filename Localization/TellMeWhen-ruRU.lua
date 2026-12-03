@@ -11,3 +11,6 @@ if not L then return end
 
 
 --@localization(locale="ruRU", format="lua_additive_table", handle-unlocalized="ignore")@
+
+L["SUG_PATTERNMATCH_SHARPENINGSTONE"] = "Оружие заточено %(%+%d+ к урону%)"
+L["SUG_PATTERNMATCH_WEIGHTSTONE"] = "Оружие утяжелено %(%+%d+ к урону%)"
